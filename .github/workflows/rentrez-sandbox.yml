@@ -1,0 +1,41 @@
+name: Rentrez isolated offline smoke test
+on:
+  push:
+    branches: ['sandbox/rentrez']
+    paths: ['.github/workflows/rentrez-sandbox.yml']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch public trial source without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= clone --depth 1 --branch sandbox/rentrez https://github.com/drvincentwu/github-practice.git "$RUNNER_TEMP/rentrez-repo"
+          test "$(git -C "$RUNNER_TEMP/rentrez-repo" rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/rentrez-build" "$RUNNER_TEMP/rentrez-out"
+          cp "$RUNNER_TEMP/rentrez-repo/rentrez-test/Dockerfile" "$RUNNER_TEMP/rentrez-build/"
+      - name: Build isolated image from verified sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull --tag rentrez-sandbox:1.3.0 "$RUNNER_TEMP/rentrez-build"
+          docker image inspect rentrez-sandbox:1.3.0 --format '{{.Id}}'
+      - name: Run mock tests with network disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,nosuid,nodev,size=256m -v "$RUNNER_TEMP/rentrez-repo/rentrez-test/test_rentrez.R:/test.R:ro" -v "$RUNNER_TEMP/rentrez-out:/output:rw" rentrez-sandbox:1.3.0 Rscript --vanilla /test.R
+      - name: Upload only verified mock results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rentrez-synthetic-results
+          path: |
+            ${{ runner.temp }}/rentrez-out/mock_search_hits.csv
+            ${{ runner.temp }}/rentrez-out/mock_deduplicated_literature.csv
+            ${{ runner.temp }}/rentrez-out/verification.txt
+          if-no-files-found: error
+          retention-days: 7

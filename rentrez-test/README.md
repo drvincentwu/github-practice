@@ -1,0 +1,4 @@
+# Officer sandbox — rentrez 1.3.0
+All records, identifiers and abstracts are synthetic test fixtures, not real publications.
+The test uses actual CRAN rentrez package functions with only the internal HTTP transport replaced in the isolated R process. It verifies search JSON parsing, error handling, summary extraction, PubMed XML parsing and custom deduplication/CSV export. No live NCBI request, API key or real literature result is tested.
+The official Ubuntu base digest and official CRAN source hash are pinned. Ubuntu dependency packages are obtained from signed repositories; dependency versions are reported in sessionInfo but not fully pinned. Docker test execution is network-disabled, non-root, read-only, no capabilities, limited CPU/memory/PIDs; only synthetic files are uploaded. No merge, deployment, or default branch change.
