@@ -1,4 +1,4 @@
-name: PPT Master v8.5.1 Officer zh-TW render retest
+name: PPT Master v8.5.1 Officer zh-TW render retest (syntax-checked)
 on:
   push:
     branches: ['sandbox/ppt-master']
