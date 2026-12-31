@@ -1,0 +1,4 @@
+# Officer isolated trial
+CRAN officer 0.7.9, official package tarball SHA-256 checked before installing.
+Three smoke tests produce synthetic PPTX, DOCX and forest/Kaplan–Meier graphics. Text and tables are native editable Office objects; plots are embedded images. No patient data or claims of clinical evidence.
+The GitHub-hosted disposable runner builds an image from an official Ubuntu base and signed Ubuntu packages. The final R test container runs without network, as non-root, with read-only root, no capabilities, and only a dedicated output mount. Dependencies come from Ubuntu 24.04 (versions logged, not fully pinned); officer itself is pinned by digest. No secrets, account tokens or private repos are supplied. The workflow only triggers on changes to its own file in sandbox/officer; do not merge or deploy automatically. This is a risk-reduction smoke test, not a complete security audit.

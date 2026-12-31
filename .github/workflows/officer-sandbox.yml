@@ -1,0 +1,43 @@
+name: Officer isolated smoke test
+on:
+  push:
+    branches: ['sandbox/officer']
+    paths: ['.github/workflows/officer-sandbox.yml']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch public test branch without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= clone --depth 1 --branch sandbox/officer https://github.com/drvincentwu/github-practice.git "$RUNNER_TEMP/officer-repo"
+          test "$(git -C "$RUNNER_TEMP/officer-repo" rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/officer-build" "$RUNNER_TEMP/officer-out"
+          cp "$RUNNER_TEMP/officer-repo/officer-test/Dockerfile" "$RUNNER_TEMP/officer-build/"
+      - name: Build isolated image from official sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull --tag officer-sandbox:0.7.9 "$RUNNER_TEMP/officer-build"
+          docker image inspect officer-sandbox:0.7.9 --format '{{.Id}}'
+      - name: Execute synthetic tests with no network or credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --memory 2g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,nosuid,nodev,size=512m -v "$RUNNER_TEMP/officer-repo/officer-test/test_officer.R:/test.R:ro" -v "$RUNNER_TEMP/officer-out:/output:rw" officer-sandbox:0.7.9 Rscript --vanilla /test.R
+      - name: Upload only synthetic test outputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: officer-synthetic-results
+          path: |
+            ${{ runner.temp }}/officer-out/synthetic_report.docx
+            ${{ runner.temp }}/officer-out/synthetic_slides.pptx
+            ${{ runner.temp }}/officer-out/forest.png
+            ${{ runner.temp }}/officer-out/kaplan_meier.png
+            ${{ runner.temp }}/officer-out/verification.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,63 @@
+# Synthetic data ONLY. No network or private inputs.
+library(officer)
+stopifnot(as.character(packageVersion("officer")) == "0.7.9")
+out <- "/output"
+dir.create(out, showWarnings=FALSE)
+set.seed(20261231)
+tbl <- data.frame(Characteristic=c("Sample size", "Age, mean (SD)", "eGFR, mean (SD)"),
+                  Group_A=c("100","62 (11)","48 (13)"), Group_B=c("100","61 (12)","47 (14)"))
+# 1. Editable PowerPoint text and native table
+p <- read_pptx()
+ls <- layout_summary(p)
+k <- which(ls$layout == "Title and Content")[1]
+if (is.na(k)) stop("Expected default slide layout unavailable")
+layout <- ls$layout[k]; master <- ls$master[k]
+newslide <- function(p, title) {
+  p <- add_slide(p, layout=layout, master=master)
+  ph_with(p, title, location=ph_location_type(type="title"))
+}
+p <- newslide(p, "Synthetic clinical research | Table 1")
+p <- ph_with(p, tbl, location=ph_location(left=0.8,top=1.8,width=8.4,height=3.3))
+# 2. Native editable Word table and text
+d <- read_docx()
+d <- body_add_par(d, "Synthetic clinical research report", style="heading 1")
+d <- body_add_par(d, "Illustrative data only; not actual patients or research findings.")
+d <- body_add_table(d, value=tbl)
+doc <- file.path(out,"synthetic_report.docx")
+print(d, target=doc)
+stopifnot(any(grepl("Synthetic clinical research",docx_summary(read_docx(doc))$text, fixed=TRUE)))
+# 3. Statistical graphics integration: illustrative forest plot and simulated Kaplan-Meier
+hr <- c(0.76,0.83,1.04); lo <- c(0.61,0.63,0.78); hi <- c(0.94,1.09,1.38)
+forest <- file.path(out,"forest.png")
+png(forest,width=1200,height=720,res=130)
+par(mar=c(5,9,3,2))
+plot(hr,3:1,xlim=c(0.45,1.6),ylim=c(0.6,3.4),log="x",yaxt="n",pch=19,col="#176B87",xlab="Illustrative hazard ratio (95% CI)",ylab="")
+axis(2,at=3:1,labels=c("Outcome A","Outcome B","Outcome C"),las=1)
+segments(lo,3:1,hi,3:1,col="#176B87",lwd=2)
+abline(v=1,lty=2,col="gray50")
+title("Synthetic forest plot | NOT clinical evidence")
+dev.off()
+km <- file.path(out,"kaplan_meier.png")
+n <- 200
+group <- factor(rep(c("A","B"),each=n/2))
+event_time <- rexp(n,rate=ifelse(group=="A",0.035,0.05))
+followup <- pmin(event_time,24); status <- as.integer(event_time<=24)
+fit <- survival::survfit(survival::Surv(followup,status)~group)
+png(km,width=1200,height=720,res=130)
+plot(fit,col=c("#176B87","#B45309"),lwd=2,xlab="Months",ylab="Simulated event-free probability",main="Synthetic Kaplan-Meier curves",conf.int=FALSE)
+legend("bottomleft",legend=c("Group A","Group B"),col=c("#176B87","#B45309"),lwd=2,bty="n")
+dev.off()
+p <- newslide(p,"Synthetic forest plot")
+p <- ph_with(p,external_img(forest),location=ph_location(left=1,top=1.5,width=8,height=4.8))
+p <- newslide(p,"Simulated Kaplan-Meier curves")
+p <- ph_with(p,external_img(km),location=ph_location(left=1,top=1.5,width=8,height=4.8))
+ppt <- file.path(out,"synthetic_slides.pptx")
+print(p,target=ppt)
+verified <- read_pptx(ppt)
+stopifnot(length(verified)==3)
+stopifnot(any(grepl("Synthetic clinical research",pptx_summary(verified)$text,fixed=TRUE)))
+stopifnot(all(file.info(c(doc,ppt,forest,km))$size>0))
+stopifnot("word/document.xml" %in% unzip(doc,list=TRUE)$Name)
+stopifnot("ppt/slides/slide3.xml" %in% unzip(ppt,list=TRUE)$Name)
+writeLines(c("PASS: editable PPTX text/table, 3 slides","PASS: editable DOCX text/table","PASS: forest and Kaplan-Meier PNG embedded in PPTX","Synthetic data only; plots are images, not editable vectors.",capture.output(sessionInfo())),file.path(out,"verification.txt"))
+cat(readLines(file.path(out,"verification.txt")),sep="\n")
