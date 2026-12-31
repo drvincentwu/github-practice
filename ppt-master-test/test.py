@@ -84,15 +84,95 @@ def native_data():
     assert all(any(sh.has_table and sh.table.cell(1,1).text=='12' and sh.table.cell(2,1).text=='18' for sh in s.shapes) for s in p.slides)
     return 'Native table, native chart and embedded Excel verified'
 def chinese():
+    # Use the Taiwan Office locale, test the previous script-tag conversion, and render offline.
+    import subprocess, re
+    from fontTools.ttLib import TTFont
+    from PIL import Image
+    from language_tags import office_language_tag
     expected=['急性腎損傷與研究設計','模擬資料，僅供測試','研究族群','治療分組','結果評估']
+    font_info=subprocess.check_output(['fc-match','-f','%{file}\\n%{index}\\n%{family}\\n','Noto Sans CJK TC'],text=True).splitlines()
+    assert len(font_info)>=3 and 'Noto Sans CJK TC' in font_info[2],font_info
+    font=TTFont(font_info[0],fontNumber=int(font_info[1]))
+    cmap=font.getBestCmap()
+    clauses=''.join(expected)
+    missing=[c for c in sorted(set(clauses)) if not c.isspace() and ord(c) not in cmap]
+    assert not missing, f'missing glyphs: {missing}'
+    font.close()
+    assert office_language_tag('zh-Hant')=='zh-TW'
     body=text(75,90,expected[0],46)+text(75,150,expected[1],25)
     for i,t in enumerate(expected[2:]):
         y=230+130*i
         body+=rect(90,y,1050,90)+text(125,y+57,t,32)
     out,x,p=export('traditional_chinese',body,'zh-Hant')
     assert all(t in texts(x) for t in expected),texts(x)
-    assert any(n.get('lang')=='zh-Hant' for n in x.iter())
-    return 'Traditional Chinese editable text and 16:9 verified; visual font fidelity not verified'
+    languages=sorted({n.get('lang') for n in x.iter() if n.get('lang')})
+    print('OOXML languages:',languages)
+    assert 'zh-TW' in languages and 'zh-Hant' not in languages and 'zh-CN' not in languages,languages
+    for run in x.findall('.//a:r',N):
+        label=run.find('a:t',N)
+        if label is not None and label.text and any(ord(c)>127 for c in label.text):
+            props=run.find('a:rPr',N)
+            assert props is not None and props.get('lang')=='zh-TW',(label.text,props.attrib if props is not None else None)
+    faces=sorted({n.get('typeface') for n in x.iter() if n.get('typeface')})
+    print('OOXML font faces:',faces)
+    assert 'Noto Sans CJK TC' in faces,faces
+    assert not x.findall('.//p:pic',N), 'Unexpected flattened slide'
+    pdf=O/'traditional_chinese.pdf'
+    png=O/'traditional_chinese.png'
+    with tempfile.TemporaryDirectory() as d:
+        profile=pathlib.Path(d)/'lo_profile'
+        subprocess.run(['libreoffice','-env:UserInstallation='+profile.as_uri(),'--headless','--convert-to','pdf','--outdir',str(O),str(out)],check=True,timeout=90)
+        assert pdf.is_file()
+        raw=subprocess.check_output(['pdftotext','-layout',str(pdf),'-'],text=True)
+        normalize=lambda s: re.sub(r'\s+','',s)
+        print('PDF text:',raw.strip())
+        assert all(normalize(t) in normalize(raw) for t in expected),raw
+        assert '\ufffd' not in raw,'Replacement glyph found'
+        fonts=subprocess.check_output(['pdffonts',str(pdf)],text=True)
+        print('PDF fonts:',fonts)
+        normalized_fonts=re.sub(r'[^a-z0-9]','',fonts.lower())
+        assert 'notosanscjktc' in normalized_fonts,fonts
+        font_rows=[row for row in fonts.splitlines()[2:] if row.strip()]
+        assert font_rows and all(re.search(r'\byes\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$',row) for row in font_rows),fonts
+        bbox=pathlib.Path(d)/'bbox.html'
+        subprocess.run(['pdftotext','-bbox-layout',str(pdf),str(bbox)],check=True,timeout=30)
+        b=E.parse(bbox)
+        pages=b.findall('.//{*}page'); assert len(pages)==1
+        page=pages[0]
+        W,H=float(page.get('width')),float(page.get('height'))
+        assert abs(W/H-16/9)<0.01,(W,H)
+        lines=page.findall('.//{*}line')
+        assert lines
+        boxes=[]
+        for ln in lines:
+            val=''.join(''.join(w.itertext()) for w in ln.findall('{*}word'))
+            coords=tuple(float(ln.get(k)) for k in ('xMin','yMin','xMax','yMax'))
+            print('PDF line bbox:',val,coords)
+            assert 0<=coords[0]<coords[2]<=W and 0<=coords[1]<coords[3]<=H,(val,coords,W,H)
+            boxes.append((val,*coords))
+        # Combine lines at the same height (some PDF CJK words are segmented)
+        rows=[]
+        for box in sorted(boxes,key=lambda q:(q[2],q[1])):
+            if rows and abs(rows[-1][0][2]-box[2])<4:
+                rows[-1].append(box)
+            else: rows.append([box])
+        assert len(rows)==5,rows
+        for i,g in enumerate(rows):
+            label=''.join(q[0] for q in sorted(g,key=lambda q:q[1]))
+            assert normalize(expected[i])==normalize(label),(expected[i],label)
+            if i:
+                assert max(q[4] for q in rows[i-1])<min(q[2] for q in g),(rows[i-1],g)
+            if i>=2:
+                # Expected panel bounds: source SVG pixels scaled to actual PDF points.
+                top=(230+130*(i-2))*H/720
+                bottom=top+90*H/720
+                assert min(q[2] for q in g)>=top-3 and max(q[4] for q in g)<=bottom+3,(g,top,bottom)
+        subprocess.run(['pdftoppm','-scale-to','1280','-png','-singlefile',str(pdf),str(png.with_suffix(''))],check=True,timeout=30)
+        with Image.open(png) as im:
+            assert im.size==(1280,720),im.size
+            im.load()
+            assert len(im.getcolors(maxcolors=1000000))>10,'Blank or invalid preview'
+    return 'zh-TW Office tag, all 5 editable Traditional Chinese strings, installed Noto Sans CJK TC glyph coverage, embedded PDF font, offline 16:9 render, exact PDF text, 5 non-overlapping text rows within page/panels, PNG verified'
 results={}
 for name,fn,output in [('PA mechanism',pa,'pa_mechanism'),('AKI forest plot',forest,'aki_forest'),('Native chart/table',native_data,'aki_native_data'),('Traditional Chinese',chinese,'traditional_chinese')]:
     try:
@@ -101,5 +181,61 @@ for name,fn,output in [('PA mechanism',pa,'pa_mechanism'),('AKI forest plot',for
         traceback.print_exc()
         results[name]={'status':'FAIL','detail':str(e)[:400]}
         (O/(output+'.pptx')).unlink(missing_ok=True)
+        if output=='traditional_chinese':
+            (O/'traditional_chinese.pdf').unlink(missing_ok=True)
+            (O/'traditional_chinese.png').unlink(missing_ok=True)
+    print(name,results[name],flush=True)
+(O/'verification.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
+,row) for row in font_rows),fonts
+        bbox=pathlib.Path(d)/'bbox.html'
+        subprocess.run(['pdftotext','-bbox-layout',str(pdf),str(bbox)],check=True,timeout=30)
+        b=E.parse(bbox)
+        pages=b.findall('.//{*}page'); assert len(pages)==1
+        page=pages[0]
+        W,H=float(page.get('width')),float(page.get('height'))
+        assert abs(W/H-16/9)<0.01,(W,H)
+        lines=page.findall('.//{*}line')
+        assert lines
+        boxes=[]
+        for ln in lines:
+            val=''.join(''.join(w.itertext()) for w in ln.findall('{*}word'))
+            coords=tuple(float(ln.get(k)) for k in ('xMin','yMin','xMax','yMax'))
+            print('PDF line bbox:',val,coords)
+            assert 0<=coords[0]<coords[2]<=W and 0<=coords[1]<coords[3]<=H,(val,coords,W,H)
+            boxes.append((val,*coords))
+        # Combine lines at the same height (some PDF CJK words are segmented)
+        rows=[]
+        for box in sorted(boxes,key=lambda q:(q[2],q[1])):
+            if rows and abs(rows[-1][0][2]-box[2])<4:
+                rows[-1].append(box)
+            else: rows.append([box])
+        assert len(rows)==5,rows
+        for i,g in enumerate(rows):
+            label=''.join(q[0] for q in sorted(g,key=lambda q:q[1]))
+            assert normalize(expected[i])==normalize(label),(expected[i],label)
+            if i:
+                assert max(q[4] for q in rows[i-1])<min(q[2] for q in g),(rows[i-1],g)
+            if i>=2:
+                # Expected panel bounds: source SVG pixels scaled to actual PDF points.
+                top=(230+130*(i-2))*H/720
+                bottom=top+90*H/720
+                assert min(q[2] for q in g)>=top-3 and max(q[4] for q in g)<=bottom+3,(g,top,bottom)
+        subprocess.run(['pdftoppm','-scale-to','1280','-png','-singlefile',str(pdf),str(png.with_suffix(''))],check=True,timeout=30)
+        with Image.open(png) as im:
+            assert im.size==(1280,720),im.size
+            im.load()
+            assert len(im.getcolors(maxcolors=1000000))>10,'Blank or invalid preview'
+    return 'zh-TW Office tag, all 5 editable Traditional Chinese strings, installed Noto Sans CJK TC glyph coverage, embedded PDF font, offline 16:9 render, exact PDF text, 5 non-overlapping text rows within page/panels, PNG verified'
+results={}
+for name,fn,output in [('PA mechanism',pa,'pa_mechanism'),('AKI forest plot',forest,'aki_forest'),('Native chart/table',native_data,'aki_native_data'),('Traditional Chinese',chinese,'traditional_chinese')]:
+    try:
+        results[name]={'status':'PASS','detail':fn()}
+    except Exception as e:
+        traceback.print_exc()
+        results[name]={'status':'FAIL','detail':str(e)[:400]}
+        (O/(output+'.pptx')).unlink(missing_ok=True)
+        if output=='traditional_chinese':
+            (O/'traditional_chinese.pdf').unlink(missing_ok=True)
+            (O/'traditional_chinese.png').unlink(missing_ok=True)
     print(name,results[name],flush=True)
 (O/'verification.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')

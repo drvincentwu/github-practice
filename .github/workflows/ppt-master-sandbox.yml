@@ -1,4 +1,4 @@
-name: PPT Master v8.5.1 Officer isolated test
+name: PPT Master v8.5.1 Officer zh-TW render retest
 on:
   push:
     branches: ['sandbox/ppt-master']
@@ -35,9 +35,11 @@ jobs:
       - name: Upload only checked synthetic artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ppt-master-synthetic-results
+          name: ppt-master-zh-tw-render-results
           path: |
             ${{ runner.temp }}/ppt-out/*.pptx
+            ${{ runner.temp }}/ppt-out/traditional_chinese.pdf
+            ${{ runner.temp }}/ppt-out/traditional_chinese.png
             ${{ runner.temp }}/ppt-out/verification.json
           if-no-files-found: error
           retention-days: 7
