@@ -1,4 +1,4 @@
-name: Vin-Cent Academic Figure Officer Edition v1.0
+name: Vin-Cent Academic Figure Officer Edition v1.0.1
 on:
   push:
     branches: ['sandbox/academic-figure-skill']
@@ -41,7 +41,7 @@ jobs:
       - name: Upload only checked synthetic output
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: academic-figure-officer-v1-results
+          name: academic-figure-officer-v1.0.1-results
           path: |
             ${{ runner.temp }}/af-out/volcano_null.pdf
             ${{ runner.temp }}/af-out/volcano_null.png

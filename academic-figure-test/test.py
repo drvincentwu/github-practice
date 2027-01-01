@@ -64,7 +64,7 @@ def layout_check(fig):
     for t in fig.texts: add(t)
     for ax in fig.axes:
         if not ax.get_visible(): continue
-        for t in [ax.title,ax.xaxis.label,ax.yaxis.label,*ax.texts]: add(t)
+        for t in [ax.title,ax._left_title,ax._right_title,ax.xaxis.label,ax.yaxis.label,*ax.texts]: add(t)
         for axis,limits in [(ax.xaxis,ax.get_xlim()),(ax.yaxis,ax.get_ylim())]:
             lo,hi=sorted(limits)
             for tick in axis.get_major_ticks()+axis.get_minor_ticks():
@@ -111,6 +111,12 @@ def self_checks():
     try: layout_check(fig)
     except AssertionError: pass
     else: raise AssertionError('Overlap detector failed its positive control')
+    finally: plt.close(fig)
+    fig,ax=plt.subplots()
+    ax.set_title('Overlapping long center title '*3,loc='center');ax.set_title('Overlapping long left title '*3,loc='left')
+    try: layout_check(fig)
+    except AssertionError: pass
+    else: raise AssertionError('Title collision detector failed its positive control')
     finally: plt.close(fig)
 
 def pdf_png(prefix,expected_width=None,expected_height=None):
@@ -265,6 +271,8 @@ def multi():
         rax.set_position([.62,.12,.34,.29])
         for ax,title in [(hax,'a  Low-variance heatmap'),(vax,'b  Null: 0 significant'),(rax,'c  Synthetic ROC')]:
             for t in list(ax.texts): t.remove()
+            ax.set_title('',loc='center')
+            ax.set_title('',loc='right')
             ax.set_title(title,loc='left',fontsize=8,pad=6)
             ax.xaxis.label.set_fontsize(7);ax.yaxis.label.set_fontsize(7)
             ax.tick_params(labelsize=6)
@@ -279,7 +287,7 @@ def multi():
 
 self_checks()
 inputs={'volcano_null':null.to_dict('records'),'volcano_positive':positive.to_dict('records'),'roc':roc.to_dict('records'),'heatmap':heat.tolist()}
-report={'edition':'Vin-Cent Academic Figure — Officer Edition v1.0','self_checks':'PASS: null/all-significant, ROC chance, constant heatmap, reject NaN, detect overlapping text','provenance':{'source':'Deterministic synthetic fixtures defined in test.py; no patients','inputs':inputs,'sha256':{k:digest(v) for k,v in inputs.items()},'parameters':{'FDR_threshold':0.05,'absolute_log2FC_cutoff':1,'heatmap_color_limits':[-0.2,0.2],'dpi':DPI,'font':FONT,'width_height_mm':{'volcano_null':[89,104],'volcano_positive':[89,104],'roc':[89,89],'multipanel':[183,155]}},'versions':{p:version(p) for p in ['numpy','pandas','matplotlib','scikit-learn','Pillow','pypdf']},'font_file':pathlib.Path(findfont(FONT,fallback_to_default=False)).name},'source_commit':REF,'source_signature':'unsigned','test_scope':'Python subset only; no AI agent; no R; synthetic inputs','results':{},'statistics':stats}
+report={'edition':'Vin-Cent Academic Figure — Officer Edition v1.0.1','self_checks':'PASS: null/all-significant, ROC chance, constant heatmap, reject NaN, detect overlapping text and titles','provenance':{'source':'Deterministic synthetic fixtures defined in test.py; no patients','inputs':inputs,'sha256':{k:digest(v) for k,v in inputs.items()},'parameters':{'FDR_threshold':0.05,'absolute_log2FC_cutoff':1,'heatmap_color_limits':[-0.2,0.2],'dpi':DPI,'font':FONT,'width_height_mm':{'volcano_null':[89,104],'volcano_positive':[89,104],'roc':[89,89],'multipanel':[183,155]}},'versions':{p:version(p) for p in ['numpy','pandas','matplotlib','scikit-learn','Pillow','pypdf']},'font_file':pathlib.Path(findfont(FONT,fallback_to_default=False)).name},'source_commit':REF,'source_signature':'unsigned','test_scope':'Python subset only; no AI agent; no R; synthetic inputs','results':{},'statistics':stats}
 skill=(ROOT/'SKILL.md').read_text()
 assert '(padj < 0.05).sum() ≥ 10' in skill and '(tpr - fpr).max() ≥ 0.15' in skill and 'np.std(data, axis=1).mean() > 0.2' in skill
 report['original_rule_audit']='Original instruction-level thresholds confirmed; they would reject null data. Officer edition validates structure/ranges and row/coordinate fidelity, not effect size. Upstream files remain unmodified.'

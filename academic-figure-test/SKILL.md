@@ -2,7 +2,7 @@
 name: vin-cent-academic-figure-officer
 description: Isolated academic figure workflow; preserve all valid scientific data including negative results; exact dimensions and checked export.
 ---
-# Vin-Cent Academic Figure — Officer Edition v1.0
+# Vin-Cent Academic Figure — Officer Edition v1.0.1
 
 Upstream: TingxiYu/academic-figure-skill at 1df9940dd01ac939f072b12fe28d6353b79b90f9. This is a separately authored Officer policy and test adaptation, not activation or modification of the upstream skill. Only the reviewed Python subset is supported by this test.
 
@@ -15,7 +15,7 @@ Upstream: TingxiYu/academic-figure-skill at 1df9940dd01ac939f072b12fe28d6353b79b
 
 ## Export
 - Select journal width explicitly; default 89 mm single column and 183 mm double column. Height is explicitly configured. Export fixed canvas (no tight cropping) PNG at 300 dpi and PDF with embedded fonts. Check actual PDF page size ±0.1 mm, PNG pixel dimensions and dpi, and text bounds and pairwise collision before export. If checks fail, adjust layout, not data; do not release as passed.
-- Use clear readable fonts, non-overlapping ticks, titles, legends and annotations. Move dense gene labels into a ranked list if necessary, while preserving every plotted point and documenting label policy. Inspect output visually for graphical collisions beyond text bounding boxes.
+- Use clear readable fonts, non-overlapping ticks, all three title locations, legends and annotations. Move dense gene labels into a ranked list if necessary, while preserving every plotted point and documenting label policy. Inspect output visually for graphical collisions beyond text bounding boxes.
 - Record upstream commit, synthetic input records and SHA-256, thresholds, color scale, output dimensions, font, software versions and results in verification.json. For future confidential data, keep provenance local and never upload it.
 
 ## Isolation

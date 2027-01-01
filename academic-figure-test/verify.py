@@ -15,7 +15,7 @@ for p in out.iterdir():
 r=json.loads((out/'verification.json').read_text())
 assert r['source_commit']=='1df9940dd01ac939f072b12fe28d6353b79b90f9'
 
-assert r['edition']=='Vin-Cent Academic Figure — Officer Edition v1.0'
+assert r['edition']=='Vin-Cent Academic Figure — Officer Edition v1.0.1'
 import hashlib
 for name,data in r['provenance']['inputs'].items():
     encoded=json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
