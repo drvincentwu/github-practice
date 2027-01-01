@@ -63,6 +63,38 @@ def footer():
 def normalize(s): return re.sub(r'\s+','',s)
 def digest(x): return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
 def notes(out,p,cue):
+    from pptx.util import Pt
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import PP_ALIGN
+    for sh in p.slides[0].shapes:
+        if sh.has_table:
+            for i,row in enumerate(sh.table.rows):
+                for j,cell in enumerate(row.cells):
+                    for paragraph in cell.text_frame.paragraphs:
+                        paragraph.alignment=PP_ALIGN.RIGHT if out.stem.endswith('omics') and i>0 and j>0 else PP_ALIGN.LEFT
+                        for run in paragraph.runs:
+                            run.font.name=FONT
+                            run.font.size=Pt(18 if out.stem.endswith('omics') else 20)
+                            run.font.bold=(i==0)
+                            run.font.color.rgb=RGBColor.from_string('12334A')
+        if sh.has_chart:
+            chart=sh.chart
+            for series in chart.series:
+                series.format.fill.solid()
+                series.format.fill.fore_color.rgb=RGBColor.from_string('007F83')
+            for axis in [chart.category_axis,chart.value_axis]:
+                axis.tick_labels.font.name=FONT
+                axis.tick_labels.font.size=Pt(13)
+                axis.tick_labels.font.color.rgb=RGBColor.from_string('12334A')
+            chart.value_axis.minimum_scale=0
+            chart.value_axis.maximum_scale=3
+            chart.value_axis.major_unit=1
+            if chart.has_title:
+                for para in chart.chart_title.text_frame.paragraphs:
+                    for run in para.runs:
+                        run.font.name=FONT
+                        run.font.size=Pt(17)
+                        run.font.color.rgb=RGBColor.from_string('12334A')
     tf=p.slides[0].notes_slide.notes_text_frame
     assert tf is not None
     tf.text='Notes\n'+cue+'\n\nSources\n'+SOURCE
@@ -208,4 +240,4 @@ for name,fn,output in [('PA clinical research',pa_study,'medppt_pa'),('AKI CKD g
         results[name]={'status':'FAIL','detail':str(e)[:900] or type(e).__name__}
         for ext in ['pptx','pdf','png']:(O/(output+'.'+ext)).unlink(missing_ok=True)
     print(name,results[name],flush=True)
-(O/'verification.json').write_text(json.dumps({'edition':'MEDPPT Officer v1.0','upstream':'v8.5.1','style':STYLE,'results':results},ensure_ascii=False,indent=2),encoding='utf-8')
+(O/'verification.json').write_text(json.dumps({'edition':'MEDPPT Officer v1.0.1','upstream':'v8.5.1','style':STYLE,'results':results},ensure_ascii=False,indent=2),encoding='utf-8')

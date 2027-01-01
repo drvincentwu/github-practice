@@ -1,4 +1,4 @@
-name: Vin-Cent Medical PPT Master Officer v1.0
+name: Vin-Cent Medical PPT Master Officer v1.0.1
 on:
   push:
     branches: ['sandbox/ppt-master']
@@ -35,7 +35,7 @@ jobs:
       - name: Upload only checked synthetic artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: medppt-officer-v1-results
+          name: medppt-officer-v1.0.1-results
           path: |
             ${{ runner.temp }}/ppt-out/*.pptx
             ${{ runner.temp }}/ppt-out/medppt_*.pdf
