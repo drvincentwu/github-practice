@@ -14,3 +14,14 @@ for p in out.iterdir():
     print('OUTPUT CHECK',p.name,p.stat().st_size)
 r=json.loads((out/'verification.json').read_text())
 assert r['source_commit']=='1df9940dd01ac939f072b12fe28d6353b79b90f9'
+
+assert r['edition']=='Vin-Cent Academic Figure — Officer Edition v1.0'
+import hashlib
+for name,data in r['provenance']['inputs'].items():
+    encoded=json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+    assert hashlib.sha256(encoded).hexdigest()==r['provenance']['sha256'][name]
+assert r['self_checks'].startswith('PASS')
+for k,v in r['statistics'].items():
+    assert v['officer_gate_pass']
+    assert not v['output']['layout']['overlaps'] and not v['output']['layout']['clipped']
+    print('LAYOUT CHECK',k,v['output'])
