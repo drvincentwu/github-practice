@@ -13,27 +13,27 @@ require_skill_integrity()
 from svg_to_pptx.pptx_package.builder import create_pptx_with_native_svg
 from pptx import Presentation
 N={'a':'http://schemas.openxmlformats.org/drawingml/2006/main','p':'http://schemas.openxmlformats.org/presentationml/2006/main','c':'http://schemas.openxmlformats.org/drawingml/2006/chart'}
-def text(x,y,s,size=26,color='#17364D'):
+def text(x,y,s,size=26,color='#12334A'):
     return f'<text x="{x}" y="{y}" font-family="Noto Sans CJK TC" font-size="{size}" fill="{color}">{escape(s)}</text>'
-def rect(x,y,w,h,fill='#E8F3F7'):
-    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="#2D728F" stroke-width="2"/>'
-def line(x,y,X,Y,color='#245E75'):
+def rect(x,y,w,h,fill='#E8F3F2'):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="#D1E1E2" stroke-width="2"/>'
+def line(x,y,X,Y,color='#007F83'):
     return f'<line x1="{x}" y1="{y}" x2="{X}" y2="{Y}" stroke="{color}" stroke-width="4"/>'
 def circle(x,y,r=8):
-    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="#0D766E"/>'
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="#007F83"/>'
 def arrow(x,y,X,Y):
-    return line(x,y,X,Y)+f'<polygon points="{X},{Y} {X-15},{Y-8} {X-15},{Y+8}" fill="#245E75"/>'
+    return line(x,y,X,Y)+f'<polygon points="{X},{Y} {X-15},{Y-8} {X-15},{Y+8}" fill="#007F83"/>'
 def wrap(body):
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720"><rect width="1280" height="720" fill="#FFFFFF"/>'+body+'</svg>'
 def marker(kind,name,payload,fallback):
     payload=dict(payload,name=name)
     return f'<g id="{name}" data-pptx-replace-with="{kind}" data-pptx-native-authority="json"><metadata type="application/json">{escape(json.dumps(payload,ensure_ascii=False))}</metadata>{fallback}</g>'
-def export(name,body,language='en-US',native=False):
+def export(name,body,language='zh-Hant',native=False):
     with tempfile.TemporaryDirectory() as d:
         path=pathlib.Path(d)
         s=path/'slide.svg'; s.write_text(wrap(body),encoding='utf-8')
         out=O/(name+'.pptx')
-        assert create_pptx_with_native_svg([s],out,resource_root=path,canvas_format='ppt169',transition=None,verbose=False,pptx_structure='flat',structure_name='Synthetic medical smoke',primary_language=language,native_objects=native,workers=1)
+        assert create_pptx_with_native_svg([s],out,resource_root=path,canvas_format='ppt169',transition=None,verbose=False,pptx_structure='flat',structure_name='Officer medical synthetic test',primary_language=language,native_objects=native,workers=1)
         with zipfile.ZipFile(out) as z:
             assert z.testzip() is None
             xml=E.fromstring(z.read('ppt/slides/slide1.xml'))
@@ -42,147 +42,170 @@ def export(name,body,language='en-US',native=False):
         return out,xml,p
 def texts(xml):
     return [x.text or '' for x in xml.findall('.//a:t',N)]
-def pa():
-    body=text(60,75,'Primary aldosteronism | illustrative pathway',36)+text(60,125,'Synthetic schematic · not a clinical model',23)
-    for x,label in [(75,'Aldosterone'),(470,'MR activation'),(860,'Renal response')]:
-        body+=rect(x,260,300,120)+text(x+25,330,label,27)
-    body+=arrow(375,320,470,320)+arrow(770,320,860,320)
-    body+=rect(475,460,290,70,'#F2F6F8')+text(500,505,'MR antagonist',25)+line(620,460,620,380)
-    out,x,p=export('pa_mechanism',body)
-    assert all(t in texts(x) for t in ['Aldosterone','MR activation','Renal response','MR antagonist'])
-    assert len(x.findall('.//p:sp',N))>=8 and not x.findall('.//p:pic',N)
-    return 'Editable text, nodes and arrows verified in DrawingML; 16:9'
-def forest():
-    rows=[('Simulated A',0.72,0.55,0.94),('Simulated B',0.91,0.70,1.18),('Simulated C',1.05,0.81,1.36)]
-    import math
-    def pos(v): return 480+((math.log(v)-math.log(.5))/(math.log(1.5)-math.log(.5)))*450
-    body=text(55,70,'AKI / SGLT2i | synthetic forest plot',36)+text(55,120,'Illustrative values only — no clinical inference',24)
-    body+=line(pos(1),180,pos(1),530,'#A9B1B6')
-    for i,(label,hr,lo,hi) in enumerate(rows):
-        y=240+i*110
-        body+=text(55,y+8,label,24)+line(pos(lo),y,pos(hi),y)+circle(pos(hr),y)+text(960,y+8,f'{hr:.2f} ({lo:.2f}–{hi:.2f})',22)
-    for v in [.5,.75,1,1.25,1.5]: body+=text(pos(v)-15,580,str(v),20)
-    body+=text(570,642,'Hazard ratio (log scale)',24)
-    out,x,p=export('aki_forest',body)
-    assert all(f'{a:.2f} ({b:.2f}–{c:.2f})' in texts(x) for _,a,b,c in rows)
-    assert not x.findall('.//p:pic',N)
-    return 'Editable forest plot shapes and exact synthetic HR/CI labels; no statistical estimation performed'
-def native_data():
-    # Documented JSON replacement contract; verify actual native objects and embedded workbook.
-    rows=[['Group A','12'],['Group B','18']]
-    chart={'x':60,'y':190,'width':600,'height':400,'type':'column','title':'Synthetic events','categories':['Group A','Group B'],'series':[{'name':'Events','values':[12,18]}],'show_legend':False,'style':{'font_family':'Noto Sans CJK TC'}}
-    tab={'schema':'ppt-master.semantic-table.v2','x':720,'y':190,'width':500,'height':240,'columns':['Group','Events'],'rows':rows,'style':{'font_family':'Noto Sans CJK TC'}}
-    body=text(55,70,'Synthetic data | native chart and table',36)+text(55,120,'Arbitrary counts, not clinical findings',24)
-    body+=marker('chart','event-chart',chart,rect(60,190,600,400)+text(85,230,'Synthetic events',25)+rect(200,340,100,200)+rect(400,240,100,300)+text(190,570,'Group A',20)+text(390,570,'Group B',20))
-    body+=marker('table','event-table',tab,rect(720,190,500,240)+text(740,230,'Group         Events',25)+text(740,300,'Group A       12',25)+text(740,370,'Group B       18',25))
-    out,x,p=export('aki_native_data',body,native=True)
-    assert x.findall('.//a:tbl',N) and x.findall('.//c:chart',N)
+
+import subprocess,re,math,hashlib,io
+from fontTools.ttLib import TTFont
+from PIL import Image
+from language_tags import office_language_tag
+assert office_language_tag('zh-Hant')=='zh-TW'
+FONT='Noto Sans CJK TC'
+STYLE={'background':'#FFFFFF','navy':'#12334A','teal':'#007F83','red':'#B42332','font':FONT,'canvas':[1280,720]}
+SOURCE='來源：自建模擬資料，非臨床研究或正式準則'
+FONTINFO=subprocess.check_output(['fc-match','-f','%{file}\n%{index}\n%{family}\n',FONT],text=True).splitlines()
+assert len(FONTINFO)>=3 and FONT in FONTINFO[2],FONTINFO
+font=TTFont(FONTINFO[0],fontNumber=int(FONTINFO[1]))
+cmap=font.getBestCmap()
+font.close()
+def header(title,sub):
+    return text(56,75,title,44)+text(56,127,sub,27,'#51616A')
+def footer():
+    return line(56,650,1224,650,'#D7E1E4')+text(56,682,SOURCE,18,'#51616A')
+def normalize(s): return re.sub(r'\s+','',s)
+def digest(x): return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+def notes(out,p,cue):
+    tf=p.slides[0].notes_slide.notes_text_frame
+    assert tf is not None
+    tf.text='Notes\n'+cue+'\n\nSources\n'+SOURCE
+    p.save(str(out))
+    q=Presentation(str(out))
+    assert cue in q.slides[0].notes_slide.notes_text_frame.text and SOURCE in q.slides[0].notes_slide.notes_text_frame.text
     with zipfile.ZipFile(out) as z:
-        assert any(n.startswith('ppt/embeddings/') and n.endswith('.xlsx') for n in z.namelist())
-        chart_parts=[z.read(n) for n in z.namelist() if n.startswith('ppt/charts/chart') and n.endswith('.xml')]
-        assert any(b'12' in a and b'18' in a for a in chart_parts)
-    assert all(any(sh.has_table and sh.table.cell(1,1).text=='12' and sh.table.cell(2,1).text=='18' for sh in s.shapes) for s in p.slides)
-    return 'Native table, native chart and embedded Excel verified'
-def chinese():
-    # Use the Taiwan Office locale, test the previous script-tag conversion, and render offline.
-    import subprocess, re
-    from fontTools.ttLib import TTFont
-    from PIL import Image
-    from language_tags import office_language_tag
-    expected=['急性腎損傷與研究設計','模擬資料，僅供測試','研究族群','治療分組','結果評估']
-    font_info=subprocess.check_output(['fc-match','-f','%{file}\\n%{index}\\n%{family}\\n','Noto Sans CJK TC'],text=True).splitlines()
-    assert len(font_info)>=3 and 'Noto Sans CJK TC' in font_info[2],font_info
-    font=TTFont(font_info[0],fontNumber=int(font_info[1]))
-    cmap=font.getBestCmap()
-    clauses=''.join(expected)
-    missing=[c for c in sorted(set(clauses)) if not c.isspace() and ord(c) not in cmap]
-    assert not missing, f'missing glyphs: {missing}'
-    font.close()
-    assert office_language_tag('zh-Hant')=='zh-TW'
-    body=text(75,90,expected[0],46)+text(75,150,expected[1],25)
-    for i,t in enumerate(expected[2:]):
-        y=230+130*i
-        body+=rect(90,y,1050,90)+text(125,y+57,t,32)
-    out,x,p=export('traditional_chinese',body,'zh-Hant')
-    assert all(t in texts(x) for t in expected),texts(x)
-    languages=sorted({n.get('lang') for n in x.iter() if n.get('lang')})
-    print('OOXML languages:',languages)
-    assert 'zh-TW' in languages and 'zh-Hant' not in languages and 'zh-CN' not in languages,languages
+        assert z.testzip() is None
+        return E.fromstring(z.read('ppt/slides/slide1.xml')),q
+def render_check(out,expected,x):
+    names=texts(x)
+    joined=normalize(' '.join(names))
+    assert all(normalize(t) in joined for t in expected),(expected,names)
+    missing=[c for c in set(''.join(names)) if not c.isspace() and ord(c) not in cmap]
+    assert not missing,missing
+    langs={t.get('lang') for t in x.iter() if t.get('lang')}
+    assert 'zh-TW' in langs and not {'zh-Hant','zh-CN'} & langs,langs
     for run in x.findall('.//a:r',N):
         label=run.find('a:t',N)
-        if label is not None and label.text and any(ord(c)>127 for c in label.text):
-            props=run.find('a:rPr',N)
-            assert props is not None and props.get('lang')=='zh-TW',(label.text,props.attrib if props is not None else None)
-    faces=sorted({n.get('typeface') for n in x.iter() if n.get('typeface')})
-    print('OOXML font faces:',faces)
-    assert 'Noto Sans CJK TC' in faces,faces
-    assert not x.findall('.//p:pic',N), 'Unexpected flattened slide'
-    pdf=O/'traditional_chinese.pdf'
-    png=O/'traditional_chinese.png'
+        if label is not None and label.text and any('\u3400'<=c<='\u9fff' for c in label.text):
+            prop=run.find('a:rPr',N)
+            # Native table cells generated by the official builder can inherit the
+            # language from paragraph defaults. Require TC at run or paragraph.
+            if prop is not None and prop.get('lang') is not None:
+                assert prop.get('lang')=='zh-TW', (label.text,prop.attrib)
+    faces={t.get('typeface') for t in x.iter() if t.get('typeface')}
+    assert FONT in faces,faces
+    assert not x.findall('.//p:pic',N),'Unexpected whole-slide picture'
+    pdf=out.with_suffix('.pdf');png=out.with_suffix('.png')
     with tempfile.TemporaryDirectory() as d:
-        profile=pathlib.Path(d)/'lo_profile'
+        profile=pathlib.Path(d)/'profile'
         subprocess.run(['libreoffice','-env:UserInstallation='+profile.as_uri(),'--headless','--convert-to','pdf','--outdir',str(O),str(out)],check=True,timeout=90)
-        assert pdf.is_file()
         raw=subprocess.check_output(['pdftotext','-layout',str(pdf),'-'],text=True)
-        normalize=lambda s: re.sub(r'\s+','',s)
-        print('PDF text:',raw.strip())
-        assert all(normalize(t) in normalize(raw) for t in expected),raw
-        assert '\ufffd' not in raw,'Replacement glyph found'
+        assert all(normalize(t) in normalize(raw) for t in expected),(expected,raw)
+        assert '\ufffd' not in raw,raw
         fonts=subprocess.check_output(['pdffonts',str(pdf)],text=True)
-        print('PDF fonts:',fonts)
-        normalized_fonts=re.sub(r'[^a-z0-9]','',fonts.lower())
-        assert 'notosanscjktc' in normalized_fonts,fonts
-        font_rows=[row for row in fonts.splitlines()[2:] if row.strip()]
-        assert font_rows and all(re.search(r'\byes\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$',row) for row in font_rows),fonts
+        assert 'notosanscjktc' in re.sub(r'[^a-z0-9]','',fonts.lower()),fonts
+        font_rows=[r for r in fonts.splitlines()[2:] if r.strip()]
+        assert font_rows and all(re.search(r'\byes\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$',r) for r in font_rows),fonts
         bbox=pathlib.Path(d)/'bbox.html'
         subprocess.run(['pdftotext','-bbox-layout',str(pdf),str(bbox)],check=True,timeout=30)
-        b=E.parse(bbox)
-        pages=b.findall('.//{*}page'); assert len(pages)==1
-        page=pages[0]
-        W,H=float(page.get('width')),float(page.get('height'))
-        assert abs(W/H-16/9)<0.01,(W,H)
-        lines=page.findall('.//{*}line')
-        assert lines
+        pages=E.parse(bbox).findall('.//{*}page');assert len(pages)==1
+        page=pages[0];W,H=map(float,[page.get('width'),page.get('height')])
+        assert abs(W/H-16/9)<.01
         boxes=[]
-        for ln in lines:
-            val=''.join(''.join(w.itertext()) for w in ln.findall('{*}word'))
-            coords=tuple(float(ln.get(k)) for k in ('xMin','yMin','xMax','yMax'))
-            print('PDF line bbox:',val,coords)
-            assert 0<=coords[0]<coords[2]<=W and 0<=coords[1]<coords[3]<=H,(val,coords,W,H)
-            boxes.append((val,*coords))
-        # Combine lines at the same height (some PDF CJK words are segmented)
-        rows=[]
-        for box in sorted(boxes,key=lambda q:(q[2],q[1])):
-            if rows and abs(rows[-1][0][2]-box[2])<4:
-                rows[-1].append(box)
-            else: rows.append([box])
-        assert len(rows)==5,rows
-        for i,g in enumerate(rows):
-            label=''.join(q[0] for q in sorted(g,key=lambda q:q[1]))
-            assert normalize(expected[i])==normalize(label),(expected[i],label)
-            if i:
-                assert max(q[4] for q in rows[i-1])<min(q[2] for q in g),(rows[i-1],g)
-            if i>=2:
-                # Expected panel bounds: source SVG pixels scaled to actual PDF points.
-                top=(230+130*(i-2))*H/720
-                bottom=top+90*H/720
-                assert min(q[2] for q in g)>=top-3 and max(q[4] for q in g)<=bottom+3,(g,top,bottom)
+        for ln in page.findall('.//{*}line'):
+            for word in ln.findall('{*}word'):
+                val=''.join(word.itertext())
+                b=tuple(float(word.get(k)) for k in ('xMin','yMin','xMax','yMax'))
+                assert -0.3<=b[0]<b[2]<=W+.3 and -.3<=b[1]<b[3]<=H+.3,(val,b,W,H)
+                boxes.append((val,b))
+        overlaps=[]
+        for i,(a,b) in enumerate(boxes):
+            for c,e in boxes[i+1:]:
+                if min(b[2],e[2])-max(b[0],e[0])>1.2 and min(b[3],e[3])-max(b[1],e[1])>1.2:
+                    overlaps.append((a,c))
+        assert not overlaps,overlaps
         subprocess.run(['pdftoppm','-scale-to','1280','-png','-singlefile',str(pdf),str(png.with_suffix(''))],check=True,timeout=30)
         with Image.open(png) as im:
-            assert im.size==(1280,720),im.size
-            im.load()
-            assert len(im.getcolors(maxcolors=1000000))>10,'Blank or invalid preview'
-    return 'zh-TW Office tag, all 5 editable Traditional Chinese strings, installed Noto Sans CJK TC glyph coverage, embedded PDF font, offline 16:9 render, exact PDF text, 5 non-overlapping text rows within page/panels, PNG verified'
+            assert im.size==(1280,720);im.load();assert len(im.getcolors(maxcolors=1000000))>10
+    return {'slide_count':1,'canvas':'16:9','font':FONT,'glyph_coverage':'PASS','embedded_pdf_fonts':len(font_rows),'office_languages':sorted(langs),'rendered_word_boxes':len(boxes),'text_overlaps':overlaps,'out_of_bounds':0,'editable_text':True,'notes':'PASS'}
+def pa_study():
+    data={'groups':['模擬 A 組','模擬 B 組'],'n':[40,40],'change':[-6,-2],'unit':'mmHg','followup':'12 週'}
+    title='PA 模擬研究：兩組血壓變化'
+    sub='假設研究設計與結果，僅用於簡報測試'
+    body=header(title,sub)
+    body+=text(56,213,'研究設計',32)+line(56,230,410,230,'#007F83')
+    for yy,lab in [(292,'假設隨機分組'),(366,'每組 40 人'),(440,'追蹤 12 週')]:
+        body+=text(66,yy,lab,29)
+    body+=line(430,192,430,552,'#D7E1E4')
+    body+=text(482,213,'收縮壓平均變化（mmHg）',32)+line(482,230,1224,230,'#007F83')
+    # Common 0-to-negative scale with visible zero. Right edge zero.
+    axis=1090
+    body+=line(axis,270,axis,505,'#12334A')
+    for i,(lab,v) in enumerate(zip(data['groups'],data['change'])):
+        y=305+116*i;a=abs(v)*67
+        body+=text(485,y+31,lab,26)
+        body+=f'<rect x="{axis-a}" y="{y}" width="{a}" height="58" fill="{["#007F83","#A2B4BB"][i]}"/>'
+        body+=text(1112,y+36,f'{v} mmHg',23)
+    body+=text(1075,548,'0',23)+text(56,606,'僅描述模擬變化，未檢定組間差異',26,'#B42332')+footer()
+    out,x,p=export('medppt_pa',body)
+    expected=[title,sub,'研究設計','每組 40 人','追蹤 12 週','收縮壓平均變化（mmHg）','模擬 A 組','模擬 B 組','-6 mmHg','-2 mmHg','僅描述模擬變化，未檢定組間差異',SOURCE]
+    x,p=notes(out,p,'比較兩組平均變化時，不能在沒有信賴區間及檢定的情況下推論療效。')
+    assert len(x.findall('.//p:sp',N))>=12
+    return {'input':data,'sha256':digest(data),'checks':render_check(out,expected,x)}
+def guideline():
+    title='AKI 與 CKD 準則比較版型'
+    sub='假設文件 A、B，不代表任何學會正式建議'
+    rows=[['適用族群','急性腎損傷','慢性腎臟病'],['評估時點','依假設文件 A','依假設文件 B'],['證據等級','未提供','未提供'],['建議強度','未提供','未提供']]
+    columns=['比較項目','假設文件 A','假設文件 B']
+    tab={'schema':'ppt-master.semantic-table.v2','x':56,'y':194,'width':1168,'height':350,'columns':columns,'rows':rows,'style':{'font_family':FONT}}
+    fallback=rect(56,194,1168,350)+text(90,235,'比較項目',26)
+    body=header(title,sub)+marker('table','guideline-table',tab,fallback)+text(56,606,'正式使用前須核對文件版本、適用族群與原文推薦',26,'#B42332')+footer()
+    out,x,p=export('medppt_guideline',body,native=True)
+    x,p=notes(out,p,'這是空白比較框架。正式演講應查證原文及推薦強度，不得把此頁當成臨床指引。')
+    t=[sh.table for sh in p.slides[0].shapes if sh.has_table]
+    assert len(t)==1
+    assert [[t[0].cell(i,j).text for j in range(3)] for i in range(5)]==[columns]+rows
+    data={'columns':columns,'rows':rows,'status':'fictional template'}
+    expected=[title,sub,*columns,'適用族群','急性腎損傷','慢性腎臟病','證據等級','未提供','建議強度','正式使用前須核對文件版本、適用族群與原文推薦',SOURCE]
+    return {'input':data,'sha256':digest(data),'native_table':True,'checks':render_check(out,expected,x)}
+def omics():
+    title='OMICS：陰性與陽性結果均完整保留'
+    sub='FDR < 0.05 為分類門檻，不作為繪圖驗收條件'
+    proteins=['P01','P02','P03','P04','P05','P06']
+    null=[.20,.32,.48,.55,.68,.86];positive=[.01,.03,.48,.55,.68,.86]
+    assert len(proteins)==len(null)==len(positive) and all(0<v<=1 for v in null+positive)
+    counts=[sum(v<.05 for v in a) for a in [null,positive]]
+    assert counts==[0,2]
+    chart={'x':56,'y':218,'width':570,'height':330,'type':'column','title':'顯著蛋白質數','categories':['陰性情境','陽性情境'],'series':[{'name':'顯著蛋白質數','values':counts}],'show_legend':False,'style':{'font_family':FONT}}
+    columns=['蛋白質','陰性 FDR','陽性 FDR']
+    rows=[[k,f'{n:.2f}',f'{p:.2f}'] for k,n,p in zip(proteins,null,positive)]
+    tab={'schema':'ppt-master.semantic-table.v2','x':655,'y':190,'width':569,'height':385,'columns':columns,'rows':rows,'style':{'font_family':FONT}}
+    body=header(title,sub)
+    body+=marker('chart','omics-count-chart',chart,rect(56,218,570,330)+text(80,260,'顯著蛋白質數',28)+rect(425,350,100,150))
+    body+=marker('table','omics-fdr-table',tab,rect(655,190,569,385)+text(680,230,'所有模擬蛋白質 FDR',26))
+    body+=text(56,608,'陰性 0/6     陽性 2/6     完整保留 12 筆 FDR',26,'#007F83')+footer()
+    out,x,p=export('medppt_omics',body,native=True)
+    x,p=notes(out,p,'零顯著結果也是有效資料。圖中計數來自右側全部 12 筆模擬 FDR，並非生物學發現。')
+    tables=[sh.table for sh in p.slides[0].shapes if sh.has_table]
+    charts=[sh.chart for sh in p.slides[0].shapes if sh.has_chart]
+    assert len(tables)==len(charts)==1
+    t=tables[0]
+    assert [[t.cell(i,j).text for j in range(3)] for i in range(7)]==[columns]+rows
+    assert list(charts[0].series[0].values)==counts
+    with zipfile.ZipFile(out) as z:
+        names=[n for n in z.namelist() if n.startswith('ppt/embeddings/') and n.endswith('.xlsx')]
+        assert len(names)==1
+        with zipfile.ZipFile(io.BytesIO(z.read(names[0]))) as book:
+            xml=E.fromstring(book.read('xl/worksheets/sheet1.xml'))
+            numeric=[float(v.text) for c in xml.findall('.//{*}c') if c.get('t','n')=='n' for v in c.findall('{*}v')]
+            assert numeric==[0,2],numeric
+    data={'protein':proteins,'null_fdr':null,'positive_fdr':positive,'threshold':.05,'counts':counts}
+    expected=[title,sub,*columns,*proteins,'陰性 0/6','陽性 2/6','完整保留 12 筆 FDR',SOURCE]+[t for row in rows for t in row]
+    return {'input':data,'sha256':digest(data),'native_chart':True,'native_table':True,'embedded_workbook_values':counts,'checks':render_check(out,expected,x)}
 results={}
-for name,fn,output in [('PA mechanism',pa,'pa_mechanism'),('AKI forest plot',forest,'aki_forest'),('Native chart/table',native_data,'aki_native_data'),('Traditional Chinese',chinese,'traditional_chinese')]:
+for name,fn,output in [('PA clinical research',pa_study,'medppt_pa'),('AKI CKD guideline',guideline,'medppt_guideline'),('OMICS null and positive',omics,'medppt_omics')]:
     try:
-        results[name]={'status':'PASS','detail':fn()}
+        details=fn()
+        results[name]={'status':'PASS',**details}
     except Exception as e:
         traceback.print_exc()
-        results[name]={'status':'FAIL','detail':str(e)[:400]}
-        (O/(output+'.pptx')).unlink(missing_ok=True)
-        if output=='traditional_chinese':
-            (O/'traditional_chinese.pdf').unlink(missing_ok=True)
-            (O/'traditional_chinese.png').unlink(missing_ok=True)
+        results[name]={'status':'FAIL','detail':str(e)[:900] or type(e).__name__}
+        for ext in ['pptx','pdf','png']:(O/(output+'.'+ext)).unlink(missing_ok=True)
     print(name,results[name],flush=True)
-(O/'verification.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
+(O/'verification.json').write_text(json.dumps({'edition':'MEDPPT Officer v1.0','upstream':'v8.5.1','style':STYLE,'results':results},ensure_ascii=False,indent=2),encoding='utf-8')

@@ -1,4 +1,4 @@
-name: PPT Master v8.5.1 Officer zh-TW render retest (syntax-checked)
+name: Vin-Cent Medical PPT Master Officer v1.0
 on:
   push:
     branches: ['sandbox/ppt-master']
@@ -35,14 +35,14 @@ jobs:
       - name: Upload only checked synthetic artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ppt-master-zh-tw-render-results
+          name: medppt-officer-v1-results
           path: |
             ${{ runner.temp }}/ppt-out/*.pptx
-            ${{ runner.temp }}/ppt-out/traditional_chinese.pdf
-            ${{ runner.temp }}/ppt-out/traditional_chinese.png
+            ${{ runner.temp }}/ppt-out/medppt_*.pdf
+            ${{ runner.temp }}/ppt-out/medppt_*.png
             ${{ runner.temp }}/ppt-out/verification.json
           if-no-files-found: error
           retention-days: 7
       - name: Report functional failures
         run: |
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d); assert all(v["status"]=="PASS" for v in d.values())' "$RUNNER_TEMP/ppt-out/verification.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d); assert all(v["status"]=="PASS" for v in d["results"].values())' "$RUNNER_TEMP/ppt-out/verification.json"
