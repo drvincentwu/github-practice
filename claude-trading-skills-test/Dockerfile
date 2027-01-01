@@ -1,0 +1,5 @@
+FROM python:3.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+COPY skills/ /opt/trading/
+USER 65534:65534
+WORKDIR /tmp
