@@ -1,0 +1,66 @@
+name: Trading Skills Officer smoke
+on:
+  push:
+    branches: ['sandbox/claude-trading-skills']
+    paths: ['.github/workflows/claude-trading-skills-sandbox.yml']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Stage only pinned public code and synthetic test
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_NOSYSTEM=1
+          export GIT_CONFIG_GLOBAL=/dev/null
+          git -c credential.helper= clone --depth 1 --branch sandbox/claude-trading-skills https://github.com/drvincentwu/github-practice.git "$RUNNER_TEMP/trading-test"
+          test "$(git -C "$RUNNER_TEMP/trading-test" rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/trading-src" "$RUNNER_TEMP/trading-build" "$RUNNER_TEMP/trading-out"
+          git -C "$RUNNER_TEMP/trading-src" init -q
+          git -C "$RUNNER_TEMP/trading-src" -c credential.helper= fetch --depth 1 https://github.com/tradermonty/claude-trading-skills.git a3c9f7fc7d24713aa39b50c235d975105b8990b7
+          test "$(git -C "$RUNNER_TEMP/trading-src" rev-parse FETCH_HEAD)" = a3c9f7fc7d24713aa39b50c235d975105b8990b7
+          cd "$RUNNER_TEMP/trading-build"
+          cp "$RUNNER_TEMP/trading-test/claude-trading-skills-test/Dockerfile" .
+          for path in skills/position-sizer/scripts/position_sizer.py skills/exposure-coach/scripts/calculate_exposure.py skills/exposure-coach/scripts/sector_contract.py skills/exposure-coach/scripts/evaluation_coverage.py skills/exposure-coach/scripts/provenance_contract.py skills/backtest-expert/scripts/evaluate_backtest.py; do
+            mkdir -p "$(dirname "$path")"
+            git -C "$RUNNER_TEMP/trading-src" show "FETCH_HEAD:$path" > "$path"
+            sha256sum "$path"
+          done
+      - name: Pull official Python image and build with no dependency installation
+        run: |
+          set -euo pipefail
+          docker pull python:3.12-slim-bookworm
+          docker image inspect python:3.12-slim-bookworm --format '{{json .RepoDigests}}'
+          docker build --network none --pull=false -t trading-officer:verified "$RUNNER_TEMP/trading-build"
+          docker image inspect trading-officer:verified --format '{{.Id}}'
+      - name: Run offline synthetic tests as non-root
+        run: |
+          set -euo pipefail
+          timeout 180 docker run --rm --name trading-officer --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --memory 512m --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m --mount "type=bind,src=$RUNNER_TEMP/trading-test/claude-trading-skills-test/test.py,dst=/test.py,readonly" --mount "type=bind,src=$RUNNER_TEMP/trading-out,dst=/output" trading-officer:verified python -B /test.py
+      - name: Verify allowlisted JSON only
+        id: verify
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/trading-out" <<'PY'
+          import json, sys, pathlib
+          root=pathlib.Path(sys.argv[1])
+          p=root/"verification.json"
+          assert list(root.iterdir())==[p] and p.is_file() and not p.is_symlink() and p.stat().st_size<20000
+          d=json.loads(p.read_text())
+          assert d["commit"]=="a3c9f7fc7d24713aa39b50c235d975105b8990b7" and d["synthetic_only"] is True
+          assert d["uid"]!=0 and d["network_interfaces"]==["lo"]
+          assert set(d["results"])=={"position","exposure","backtest"}
+          assert all(v["status"] in ("PASS","FAIL") for v in d["results"].values())
+          print(json.dumps(d,indent=2))
+          PY
+      - name: Upload checked synthetic results
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trading-officer-synthetic-results
+          path: ${{ runner.temp }}/trading-out/verification.json
+          if-no-files-found: error
+          retention-days: 7
